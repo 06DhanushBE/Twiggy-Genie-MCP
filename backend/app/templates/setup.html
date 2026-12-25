@@ -1,0 +1,18 @@
+{% extends "auth_base.html" %}
+{% block title %}Your food profile · Twiggy{% endblock %}
+{% block art %}customization{% endblock %}
+{% block art_title %}Made <span class="hl-y">for you</span>.{% endblock %}
+{% block art_text %}Your diet and allergies are checked in code on every search, cart and order,
+in Genie and in any assistant you connect.{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Your food <span class="hl">profile</span></h1>
+  <p class="muted">Twiggy, Genie and connected assistants use this to keep every order safe for you.</p>
+  <form method="post" action="/profile/setup">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    {% include "_profile_fields.html" %}
+    <button>Save and continue</button>
+  </form>
+</div>
+{% endblock %}

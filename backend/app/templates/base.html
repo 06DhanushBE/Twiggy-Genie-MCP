@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Twiggy{% endblock %}</title>
+  <link rel="icon" href="/static/svg/delivery-bike.svg">
+  <link rel="stylesheet" href="/static/twiggy.css?v={{ v }}">
+  {% block head %}{% endblock %}
+</head>
+
+<body class="{% block body_class %}twiggy{% endblock %}">
+  {% set path = request.url.path %}
+  {% block header %}
+  <header class="top">
+    <a class="brand" href="/">
+      <img width="48" height="48" src="/static/svg/delivery-bike.svg" alt="">
+      <span class="word">Twigg<i>y</i></span>
+    </a>
+    <nav class="links">
+      <a href="/" class="{{ 'on' if path == '/' }}">Home</a>
+      <a href="/connect" class="{{ 'on' if path == '/connect' }}">Use in Claude &amp; Cursor</a>
+      {% if user %}
+      <a href="/account" class="{{ 'on' if path.startswith('/account') }}">Account</a>
+      <a class="app-switch" href="/genie"><img width="48" height="48" src="/static/svg/chef-hat.svg" alt="">Open Genie</a>
+      <form method="post" action="/logout" style="margin:0;display:flex;align-items:center">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <span class="who">{{ user.display_name or user.email }}</span>
+        <button class="link">Log out</button>
+      </form>
+      {% else %}
+      <a href="/login" class="{{ 'on' if path == '/login' }}">Log in</a>
+      <a class="app-switch yellow" href="/signup"><img width="48" height="48" src="/static/svg/order-food.svg" alt="">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  {% endblock %}
+  {% block body %}
+  <main class="narrow">
+    {% include "_flash.html" %}
+    {% block content %}{% endblock %}
+  </main>
+  {% endblock %}
+  {% block footer %}
+  <footer class="foot">Twiggy · food delivery in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune · a hackathon
+    prototype</footer>
+  {% endblock %}
+</body>
+
+</html>

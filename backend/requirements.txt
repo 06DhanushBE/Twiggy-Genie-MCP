@@ -1,0 +1,17 @@
+fastapi>=0.120
+uvicorn[standard]
+supabase
+python-dotenv
+email-validator
+jinja2
+python-multipart
+mcp>=1.25,<2
+groq>=0.30
+langgraph>=1.0,<2
+httpx
+tzdata
+ngrok
+# Real-time voice. 1.9.x uses opentelemetry 1.45, which recent FastAPI also accepts.
+livekit-agents==1.9.7
+livekit-plugins-silero==1.9.7
+livekit-api>=1.0

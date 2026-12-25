@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Twiggy · food delivery, ordered by AI{% endblock %}
+{% block body %}
+<main class="wide">
+  {% include "_flash.html" %}
+  <section class="hero">
+    <div>
+      <span class="eyebrow">Food delivery in 6 cities</span>
+      <h1>Say it. <span class="hl">Genie</span> orders it.<br><span class="hl-y">Safely.</span></h1>
+      <p class="lead">"Something spicy under ₹300 in 30 minutes, no peanuts, I'm vegetarian." Ask Genie, Twiggy's own
+        assistant, or connect Twiggy to Claude and Cursor. Your diet and allergies are checked in code, and nothing is
+        ordered until you say yes.</p>
+      <div class="cta">
+        {% if user %}
+          <a class="button red" href="/genie">Open Genie</a>
+          <a class="button secondary" href="/account">Your account</a>
+        {% else %}
+          <a class="button" href="/signup">Create an account</a>
+          <a class="button secondary" href="/login">Log in</a>
+        {% endif %}
+        <a class="button secondary" href="/connect">Use in Claude &amp; Cursor</a>
+      </div>
+      <div class="cities">
+        {% for c in ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] %}<span class="pill">{{ c }}</span>{% endfor %}
+      </div>
+    </div>
+    <div class="auth-art" aria-hidden="true">
+      <div class="art-stage"><img width="48" height="48" class="float f1" src="/static/svg/burger.svg" alt="">
+      <img width="48" height="48" class="float f2" src="/static/svg/chinese-food.svg" alt="">
+      <img width="48" height="48" class="float f3" src="/static/svg/donut.svg" alt="">
+      <img width="48" height="48" class="float f4" src="/static/svg/hot-sauce.svg" alt="">
+      <div class="bubble-art"><img width="48" height="48" src="/static/svg/delivery-bike.svg" alt=""></div></div>
+    </div>
+  </section>
+
+  <section class="grid-3">
+    <div class="card feature">
+      <div class="top"><img width="48" height="48" class="ico-tile" src="/static/svg/food-app.svg" alt=""><h2>Genie</h2></div>
+      <p>Chat or talk to order, in English, Hindi or Hinglish. See every tool call, a live cart and live order
+        tracking. Your chats are saved.</p>
+      <a class="button red" href="/genie">Open Genie</a>
+    </div>
+    <div class="card feature">
+      <div class="top"><img width="48" height="48" class="ico-tile" src="/static/svg/computer.svg" alt=""><h2>Your AI, your Twiggy</h2></div>
+      <p>Add Twiggy to Claude, Cursor or MCP Inspector with one URL. You sign in with this account; no keys to copy.</p>
+      <a class="button secondary" href="/connect">How to connect</a>
+    </div>
+    <div class="card feature">
+      <div class="top"><img width="48" height="48" class="ico-tile" src="/static/svg/checklist.svg" alt=""><h2>Safe by design</h2></div>
+      <p>Allergens and diet are enforced on every search, cart and order. Orders need a preview you approve, and above
+        ₹2,000 you're asked twice. Instructions hidden in restaurant text are ignored.</p>
+      <a class="button secondary" href="{{ '/account' if user else '/signup' }}">Set your food profile</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

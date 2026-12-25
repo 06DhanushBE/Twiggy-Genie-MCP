@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Genie · order food by chat or voice{% endblock %}
+{% block body_class %}genie-app{% endblock %}
+{% block head %}
+<meta name="csrf" content="{{ csrf }}">
+<link rel="stylesheet" href="/static/genie.css?v={{ v }}">
+{% endblock %}
+
+{% block header %}
+<header class="top genie-top">
+  <a class="brand" href="/genie">
+    <img width="48" height="48" src="/static/svg/chef-hat.svg" alt="">
+    <span class="word">Gen<i>ie</i></span>
+    <span class="tag">by Twiggy</span>
+  </a>
+  <div class="profile-chips" title="Your food profile: Genie never breaks it">
+    <span class="pill yellow">{{ profile.diet }}</span>
+    {% for a in profile.allergens %}<span class="pill red">no {{ a.replace("_", " ") }}</span>{% endfor %}
+    <span class="pill">{{ profile.city }}</span>
+    {% if profile.budget %}<span class="pill">₹{{ profile.budget }}</span>{% endif %}
+  </div>
+  <nav class="links">
+    <a class="app-switch yellow" href="/account" title="Profile, connected apps, password">
+      <img width="48" height="48" src="/static/svg/delivery-bike.svg" alt="">Twiggy account &amp; settings</a>
+    <form method="post" action="/logout" style="margin:0;display:flex;align-items:center">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span class="who">{{ user.display_name or user.email }}</span>
+      <button class="link">Log out</button>
+    </form>
+  </nav>
+</header>
+{% endblock %}
+
+{% block body %}
+<div class="genie">
+  <aside class="history">
+    <button id="newChat" class="new-chat red">+ New chat</button>
+    <div class="side-title">Your chats</div>
+    <div id="threads" class="threads">
+      <p class="muted">Loading…</p>
+    </div>
+  </aside>
+
+  <section class="chat">
+    <div class="chat-head">
+      <div>
+        <h1>Ask <span class="hl">Genie</span></h1>
+        <span class="muted">Type or tap the mic. Genie always shows a preview before ordering.</span>
+      </div>
+      <span id="voiceState" class="voice-state" hidden></span>
+    </div>
+
+    <div id="log" class="log" aria-live="polite">
+      <div class="welcome" id="welcome">
+        <img width="48" height="48" class="welcome-art" src="/static/svg/food-app.svg" alt="">
+        <h2>Hi {{ user.display_name or "there" }}, hungry?</h2>
+        <p class="muted">I'll keep it {{ profile.diet }}{% if profile.allergens %} and free of
+          {{ profile.allergens | join(", ") | replace("_", " ") }}{% endif %}, and I'll always ask before placing an
+          order.</p>
+        <div class="ideas">
+          <button class="idea" data-say="Order something spicy under 300 that arrives in 30 minutes">
+            <img width="48" height="48" src="/static/svg/hot-sauce.svg" alt=""><b>Spicy, fast</b><span>under ₹300, in 30 min</span></button>
+          <button class="idea" data-say="A light lunch under 300">
+            <img width="48" height="48" src="/static/svg/noodles.svg" alt=""><b>Light lunch</b><span>under ₹300</span></button>
+          <button class="idea" data-say="Biryani for two">
+            <img width="48" height="48" src="/static/svg/take-away.svg" alt=""><b>Biryani for two</b><span>dinner sorted</span></button>
+          <button class="idea" data-say="A dessert under 150">
+            <img width="48" height="48" src="/static/svg/ice-cream.svg" alt=""><b>Something sweet</b><span>under ₹150</span></button>
+          <button class="idea" data-say="What's my usual?">
+            <img width="48" height="48" src="/static/svg/receipt.svg" alt=""><b>My usual</b><span>from past orders</span></button>
+          <button class="idea" data-say="Kuch spicy chahiye, 30 minute mein">
+            <img width="48" height="48" src="/static/svg/chinese-food.svg" alt=""><b>Hinglish?</b><span>kuch spicy chahiye</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="chips" class="chips"></div>
+    <form id="composer" class="composer">
+      <button type="button" id="mic" class="mic" title="Talk to Genie (real-time voice)" aria-label="Talk to Genie">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor"
+            d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.91V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.59a6 6 0 0 0 5-5.91Z" />
+        </svg>
+        <span class="rings"></span>
+      </button>
+      <input id="input" autocomplete="off" maxlength="2000"
+        placeholder="e.g. something spicy under 300 that arrives in 30 minutes">
+      <button id="send" class="red">Send</button>
+    </form>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <div class="panel-head"><img width="48" height="48" src="/static/svg/shopping-bag.svg" alt="">
+        <h2>Your cart</h2>
+      </div>
+      <div id="cart" class="muted">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="panel-head"><img width="48" height="48" src="/static/svg/delivery-bike.svg" alt="">
+        <h2>Live orders</h2>
+      </div>
+      <div id="orders" class="muted">Loading…</div>
+    </div>
+  </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.js"></script>
+<script src="/static/genie.js?v={{ v }}"></script>
+{% endblock %}
+{% block footer %}{% endblock %}

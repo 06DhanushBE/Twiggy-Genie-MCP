@@ -1,0 +1,14 @@
+{% extends "auth_base.html" %}
+{% block title %}Undo email change · Twiggy{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Undo the email change?</h1>
+  <p>This puts your old email back, signs out every device and app, and locks the password.
+     You'll then set a new password with <b>Forgot password</b>.</p>
+  <form method="post" action="/email/revert">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button>Yes, undo it and secure my account</button>
+  </form>
+</div>
+{% endblock %}

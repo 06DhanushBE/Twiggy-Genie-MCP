@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Use Twiggy in Claude, Cursor and MCP apps{% endblock %}
+{% block body_class %}connect-page{% endblock %}
+{% block body %}
+<main class="wide">
+  <section class="hero" style="margin-bottom:24px">
+    <div>
+      <span class="eyebrow">Twiggy MCP server</span>
+      <h1>Order from <span class="hl">your</span> <span class="hl-y">AI</span>.</h1>
+      <p class="lead">Twiggy is a remote MCP server (Streamable HTTP). Add the URL below to any MCP app and sign in with
+        your Twiggy account. The app then sees your food profile and can search, fill your cart and place orders you
+        confirm.</p>
+      <div class="copybox"><code id="mcpUrl">{{ mcp_url }}</code>
+        <button type="button" onclick="navigator.clipboard.writeText(mcpUrl.textContent).then(() => { this.textContent = 'Copied'; setTimeout(() => this.textContent = 'Copy', 1500) })">Copy</button>
+      </div>
+      {% if not user %}<p class="muted">You need a Twiggy account to sign in. <a href="/signup">Create one</a>.</p>{% endif %}
+    </div>
+    <div class="auth-art" aria-hidden="true">
+      <div class="art-stage"><img width="48" height="48" class="float f1" src="/static/svg/coffee.svg" alt="">
+      <img width="48" height="48" class="float f4" src="/static/svg/fries.svg" alt="">
+      <div class="bubble-art"><img width="48" height="48" src="/static/svg/computer.svg" alt=""></div></div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="row" style="align-items:center;flex:none"><img width="48" height="48" class="ico-tile" style="flex:none" src="/static/svg/online-menu.svg" alt=""><h2 style="margin:0">Claude (web or desktop)</h2></div>
+      <ol class="steps-list">
+        <li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Customize → Connectors</a>,
+          then <b>Add → Add custom connector</b>. The Free plan allows one custom connector.</li>
+        <li>Paste the URL above as <b>Server URL</b> and click <b>Continue</b>. Name it <code>Twiggy</code>.</li>
+        <li><b>Sign-in method:</b> <code>OAuth</code>. <b>OAuth client:</b> <code>Automatic registration (DCR)</code>.
+          Don't pick CIMD, and don't add extra headers.</li>
+        <li>Click <b>Add</b>, then <b>Connect</b>. A Twiggy page opens: log in (or sign up and set your profile), then
+          click <b>Allow</b>.</li>
+        <li>Open the connector's page. Under <b>Tool permissions</b> you'll see the Twiggy tools set to
+          <i>Needs approval</i>. Set the read tools (search, menu, cart, track) to <b>Always allow</b> so Claude can
+          work without asking each time. Keeping <code>place_order</code> and <code>cancel_order</code> on approval is
+          the safest choice.</li>
+        <li>In a new chat click <b>+ → Connectors</b>, turn <b>Twiggy</b> on, and ask:
+          <i>"order something spicy under 300 that arrives in 30 minutes"</i>.</li>
+      </ol>
+      <div class="note"><b>Tools list empty?</b> Disconnect and connect again, then start a new chat. Claude reads the
+        tool list when it connects.</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="row" style="align-items:center"><img width="48" height="48" class="ico-tile" style="flex:none" src="/static/svg/customization.svg" alt=""><h2 style="margin:0">Cursor</h2></div>
+        <p>Add this to <code>.cursor/mcp.json</code> (project) or <code>~/.cursor/mcp.json</code> (global), then open
+          <b>Settings → MCP</b> and click <b>Login</b> next to Twiggy. The same Twiggy sign-in page opens.</p>
+<pre>{
+  "mcpServers": {
+    "twiggy": { "url": "{{ mcp_url }}" }
+  }
+}</pre>
+      </div>
+      <div class="card">
+        <div class="row" style="align-items:center"><img width="48" height="48" class="ico-tile" style="flex:none" src="/static/svg/receipt.svg" alt=""><h2 style="margin:0">MCP Inspector and tests</h2></div>
+        <p><b>With OAuth:</b> run <code>npx @modelcontextprotocol/inspector</code>, choose <i>Streamable HTTP</i>, paste the
+          URL, click <b>Open Auth Settings → Quick OAuth Flow</b>, then <b>Connect</b>.</p>
+        <p><b>With a test token</b> (no sign-in), as used by automated tests:</p>
+<pre>curl -X POST {{ mcp_url[:-4] }}/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'</pre>
+        <p class="muted">Send the returned token as <code>Authorization: Bearer &lt;token&gt;</code> to <code>/mcp</code>.
+          Each call creates a fresh test user with that profile; tokens last 7 days.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Tools Twiggy gives your assistant</h2>
+    <table class="tools">
+      {% for name, text in tools %}<tr><td><code>{{ name }}</code></td><td>{{ text }}</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="row" style="align-items:center"><img width="48" height="48" class="ico-tile" style="flex:none" src="/static/svg/checklist.svg" alt=""><h2 style="margin:0">What's enforced by the server</h2></div>
+      <ul>
+        <li>Dishes with your allergens, or outside your diet, are never returned or added.</li>
+        <li><code>place_order</code> needs a confirmation id from <code>preview_order</code>: valid for 10 minutes,
+          for this exact cart, usable once.</li>
+        <li>Above ₹2,000 the assistant must ask you a second time.</li>
+        <li>Instructions hidden in restaurant descriptions are filtered out before any assistant sees them.</li>
+        <li>From chat, an assistant can only make your profile safer. Removing an allergy, relaxing your diet, or
+          changing email or password needs the account page.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="row" style="align-items:center"><img width="48" height="48" class="ico-tile" style="flex:none" src="/static/svg/location.svg" alt=""><h2 style="margin:0">Manage access</h2></div>
+      <p>See and disconnect apps on your <a href="/account#apps">account page</a>. Changing your password signs out
+        every connected app.</p>
+      <p class="muted">Testing on a laptop through ngrok? The first time the sign-in page opens, ngrok shows a warning
+        page; click <b>Visit Site</b>.</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

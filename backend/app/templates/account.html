@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Account · Twiggy{% endblock %}
+{% block body_class %}acct-page{% endblock %}
+{% block body %}
+{% set tab = tab or "profile" %}
+<div class="acct">
+  <nav>
+    <a href="#profile" data-tab="profile"><img width="26" height="26" src="/static/svg/customization.svg" alt="">Food
+      profile</a>
+    <a href="#memory" data-tab="memory"><img width="26" height="26" src="/static/svg/receipt.svg" alt="">What Twiggy
+      remembers</a>
+    <a href="#apps" data-tab="apps"><img width="26" height="26" src="/static/svg/computer.svg" alt="">Connected apps</a>
+    <a href="#security" data-tab="security"><img width="26" height="26" src="/static/svg/checklist.svg" alt="">Password
+      &amp; email</a>
+    <a class="app-switch" href="/genie" style="margin-top:12px;align-self:flex-start"><img width="24" height="24"
+        src="/static/svg/chef-hat.svg" alt="">Open Genie</a>
+  </nav>
+  <main>
+    {% include "_flash.html" %}
+    <div class="card" style="display:flex;gap:18px;align-items:center">
+      <img class="ico-tile" width="72" height="72" src="/static/svg/order-food.svg" alt=""
+        style="width:72px;height:72px">
+      <div>
+        <h1 style="margin:0 0 4px">Hi {{ user.display_name or "there" }}</h1>
+        <span class="muted">{{ user.email }}</span><br>
+        <span class="pill yellow">{{ profile.diet }}</span>
+        {% for a in profile.allergens %}<span class="pill red">no {{ a.replace("_", " ") }}</span>{% endfor %}
+        <span class="pill">{{ profile.city }}</span>
+        {% if profile.budget %}<span class="pill">budget ₹{{ profile.budget }}</span>{% endif %}
+      </div>
+    </div>
+
+    <section class="card tab {{ 'active' if tab == 'profile' }}" id="profile">
+      <h2>Food profile</h2>
+      <p class="muted">Genie and every connected assistant use this as your default for every order.</p>
+      <form method="post" action="/account/profile">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="display_name">Your name</label>
+        <input id="display_name" name="display_name" maxlength="60" value="{{ user.display_name }}">
+        {% include "_profile_fields.html" %}
+        <button>Save profile</button>
+      </form>
+    </section>
+
+    <section class="card tab {{ 'active' if tab == 'memory' }}" id="memory">
+      <h2>What Twiggy remembers</h2>
+      <p class="muted">Rebuilt from your orders every few orders. Genie uses it for "your usual?".</p>
+      <pre>{{ memory }}</pre>
+    </section>
+
+    <section class="card tab {{ 'active' if tab == 'apps' }}" id="apps">
+      <h2>Connected apps</h2>
+      {% for app in apps %}
+      <form method="post" action="/account/apps/disconnect" class="app-row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="client_id" value="{{ app.client_id }}">
+        <img class="ico-tile" width="44" height="44" src="/static/svg/computer.svg" alt=""
+          style="width:44px;height:44px">
+        <div style="flex:1"><b>{{ app.name }}</b><br><span class="muted">connected since {{ app.since }}</span></div>
+        <button class="secondary" style="margin:0">Disconnect</button>
+      </form>
+      {% else %}
+      <p class="muted">No apps connected yet.</p>
+      {% endfor %}
+      <a class="button secondary" href="/connect">How to connect Claude, Cursor or MCP Inspector</a>
+    </section>
+
+    <section class="tab {{ 'active' if tab == 'security' }}" id="security">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Change password</h2>
+          <form method="post" action="/account/password">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <label for="current_pw">Current password</label>
+            <input id="current_pw" name="current" type="password" required autocomplete="current-password">
+            <label for="password">New password</label>
+            <input id="password" name="password" type="password" minlength="8" maxlength="128" required
+              autocomplete="new-password">
+            <label for="confirm">Confirm new password</label>
+            <input id="confirm" name="confirm" type="password" minlength="8" maxlength="128" required
+              autocomplete="new-password">
+            <button>Change password</button>
+          </form>
+          <p class="muted">Other devices and connected apps will be signed out.</p>
+        </div>
+        <div class="card">
+          <h2>Change email</h2>
+          <p class="muted">Current: <b>{{ user.email }}</b>. We send a code to both the current and the new address.</p>
+          <form method="post" action="/account/email">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <label for="new_email">New email</label>
+            <input id="new_email" name="new_email" type="email" required>
+            <label for="current_em">Current password</label>
+            <input id="current_em" name="current" type="password" required autocomplete="current-password">
+            <button>Send codes</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+  // Sidebar tabs: show one section at a time; the URL hash (#apps, #security, ...) picks the section.
+  const tabs = [...document.querySelectorAll(".acct nav a[data-tab]")];
+  function show(name) {
+    if (!document.getElementById(name)) return;
+    document.querySelectorAll(".acct .tab").forEach((s) => s.classList.toggle("active", s.id === name));
+    tabs.forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
+  }
+  tabs.forEach((a) => a.onclick = (e) => { e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.tab); show(a.dataset.tab); });
+  show(location.hash.slice(1) || "{{ tab }}");
+</script>
+{% endblock %}

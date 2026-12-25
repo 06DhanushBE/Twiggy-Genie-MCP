@@ -1,0 +1,58 @@
+# Render blueprint: New -> Blueprint -> pick this repo. Fill the "sync: false" values in the Render dashboard.
+services:
+  # Backend: Twiggy pages, REST API, /mcp (MCP server + OAuth), Genie and the order simulator.
+  - type: web
+    name: twiggy
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: PUBLIC_URL            # https://<your-service>.onrender.com, no trailing slash
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: APP_SECRET
+        generateValue: true
+      - key: DEMO_SPEED
+        value: "20"
+      - key: ENFORCE_HOURS          # 0: only is_open decides, so tests work at any hour
+        value: "0"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        value: Twiggy
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+
+# Optional, real-time voice: Render background workers are a paid plan. To stay free, run the worker on your
+# machine instead, pointed at the deployed server:
+#   MCP_INTERNAL_URL=https://<your-service>.onrender.com/mcp  python voice_agent.py start
+#
+#  - type: worker
+#    name: twiggy-voice
+#    runtime: python
+#    plan: starter
+#    rootDir: backend
+#    buildCommand: pip install -r requirements.txt && python voice_agent.py download-files
+#    startCommand: python voice_agent.py start
+#    envVars:
+#      - key: MCP_INTERNAL_URL
+#        value: https://<your-service>.onrender.com/mcp
+#      - fromGroup / same SUPABASE_*, GROQ_*, LIVEKIT_* values as above

@@ -1,0 +1,34 @@
+{# Profile inputs shared by the setup page and the account page. Expects `profile`, `diets`, `cities`, `allergen_options`. #}
+{% set diet_names = {"veg": "Vegetarian", "jain": "Jain", "eggetarian": "Eggetarian (veg + egg)", "nonveg": "Non-vegetarian"} %}
+{% set chosen = profile.allergens if profile.allergens is iterable and profile.allergens is not string else [] %}
+<label for="diet">Diet</label>
+<select id="diet" name="diet" required>
+  <option value="">Choose…</option>
+  {% for d in diets %}<option value="{{ d }}" {% if profile.diet == d %}selected{% endif %}>{{ diet_names[d] }}</option>{% endfor %}
+</select>
+
+<label>Allergies</label>
+<div class="checks">
+  {% for a in allergen_options %}
+  <label><input type="checkbox" name="allergens" value="{{ a }}" {% if a in chosen %}checked{% endif %}> {{ a.replace("_", " ") }}</label>
+  {% endfor %}
+</div>
+<input name="other_allergens" placeholder="Other allergies, comma separated" style="margin-top:8px"
+       value="{{ chosen | reject('in', allergen_options) | join(', ') }}">
+
+<label for="city">City</label>
+<select id="city" name="city" required>
+  <option value="">Choose…</option>
+  {% for c in cities %}<option {% if profile.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+</select>
+
+<label for="address">Delivery address</label>
+<input id="address" name="address" maxlength="300" value="{{ profile.address or '' }}" placeholder="Flat, street, area">
+<div class="row">
+  <div><label for="lat">Latitude</label><input id="lat" name="lat" inputmode="decimal" value="{{ profile.lat if profile.lat is not none else '' }}"></div>
+  <div><label for="lng">Longitude</label><input id="lng" name="lng" inputmode="decimal" value="{{ profile.lng if profile.lng is not none else '' }}"></div>
+</div>
+<p class="muted">Optional. <button type="button" class="link" onclick="navigator.geolocation.getCurrentPosition(p => { lat.value = p.coords.latitude.toFixed(5); lng.value = p.coords.longitude.toFixed(5); })">Use my location</button>. Without it we use the city centre for delivery times.</p>
+
+<label for="budget">Default budget per order (₹)</label>
+<input id="budget" name="budget" type="number" min="1" max="100000" value="{{ profile.budget or '' }}" placeholder="e.g. 500">

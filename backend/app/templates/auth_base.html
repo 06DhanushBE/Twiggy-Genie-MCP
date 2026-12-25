@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{# Sign-in style pages: an illustration on the left, the form card on the right. #}
+{% block body %}
+<div class="auth">
+  <div class="auth-art" aria-hidden="true">
+    <div class="art-stage"><img width="48" height="48" class="float f1" src="/static/svg/pizza.svg" alt="">
+    <img width="48" height="48" class="float f2" src="/static/svg/noodles.svg" alt="">
+    <img width="48" height="48" class="float f3" src="/static/svg/ice-cream.svg" alt="">
+    <img width="48" height="48" class="float f4" src="/static/svg/taco.svg" alt="">
+    <div class="bubble-art"><img width="48" height="48" src="/static/svg/{% block art %}food-delivery{% endblock %}.svg" alt=""></div></div>
+    <h1>{% block art_title %}Hungry? <span class="hl-y">Twiggy</span> it.{% endblock %}</h1>
+    <p class="muted" style="font-size:15px">{% block art_text %}One account for the Twiggy app, Genie and the AI assistants you connect.
+      Your diet and allergies follow you everywhere.{% endblock %}</p>
+  </div>
+  <main>
+    {% include "_flash.html" %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

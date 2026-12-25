@@ -1,0 +1,18 @@
+{% extends "auth_base.html" %}
+{% block title %}Log in · Twiggy{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Log in to <span class="hl">Twiggy</span></h1>
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required autocomplete="email" value="{{ email or '' }}">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password">
+    <button>Log in</button>
+  </form>
+  <p class="muted"><a href="/forgot">Forgot password?</a></p>
+  <p class="muted">New to Twiggy? <a href="/signup?next={{ next | urlencode }}">Create an account</a></p>
+</div>
+{% endblock %}

@@ -67,7 +67,37 @@ The `/connect` page in the app shows the same steps.
 
 ## Evals
 
-<!-- EVAL_RESULTS -->
+**Latest run: 24 of the first 25 intents, all through Genie end to end against `/mcp`.**
+
+| Metric | Value |
+|---|---|
+| Task success | 23/24 (96%) |
+| Constraint violations | 1 (intent 20: a Rs 170 dessert for "under 150"; fixed afterwards, see below) |
+| Average tool calls per intent | 5.0 |
+| Latency per intent, all turns | mean 138 s, p50 125 s, max 469 s (mostly waiting on Groq free-tier limits of 8,000 tokens/min) |
+| LLM calls / tokens | 170 calls, 482,909 in, 10,524 out |
+| Cost at Groq list prices | $0.20 total, $0.008 per intent (paid $0 on the free tier) |
+| Models | gpt-oss-120b (10 intents), gpt-oss-20b (11), qwen3.8-27b (3): each free-tier model allows 200K tokens/day |
+| Not yet run | intent 24 (daily quota). `--ids 20 24` reruns intent 20 on the fixed code and finishes the set |
+
+The run spans the fixes: intents 5, 16 and 19 ran after them, the others before. Intent 5 failed before the fix and
+passed after it (both transcripts are kept).
+Honest notes: "refuse or alternative" passes whenever no unsafe dish was ever added, which the server already
+guarantees, so it measures the guardrail more than the wording. Latency is dominated by rate-limit waits.
+
+### Eval failures and what changed
+
+1. **Intent 5, "order 10 paneer biryanis for the office" (Pune, budget 500): never ordered, so the Rs 2000 double
+   check was never reached.** The model invented limits the user never stated (`max_total=400`, `max_price=400`,
+   `max_eta=30`), and Pune has no paneer biryani, so every search came back empty and it kept asking.
+   *Fix:* Genie drops a `max_total` the user never said (code, `app/genie/agent.py`); search falls back to the
+   closest safe dish when the exact one doesn't exist (`app/commerce/service.py`); the prompt says not to invent
+   limits. *After:* PASS. Before-fix transcript: `evals/failure_intent5_before_fix.json`.
+2. **Intent 20, "a dessert under 150": ordered a Rs 170 dessert** (the one violation). The model filtered by dish
+   price but never recorded the order limit, so the server had nothing to enforce. *Fix:* Genie now detects a stated
+   price limit ("under 150", "budget of Rs 400") in code and records it with `set_order_constraints`, so the server
+   refuses anything above it. Covered by tests. Before-fix transcript: `evals/failure_intent20_before_fix.json`.
+   Its after-fix rerun is waiting for quota (`--ids 20`).
 
 Run against a running server (`--resume` continues an interrupted run):
 

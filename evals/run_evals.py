@@ -211,7 +211,7 @@ async def main():
             if args.resume and OUT_JSON.exists() else {})
     async with httpx.AsyncClient(base_url=args.base_url, timeout=60) as client:
         for intent in intents:
-            if intent["id"] in done:
+            if intent["id"] in done and not args.ids:   # --ids reruns those intents and replaces their result
                 continue
             try:
                 r = await run_intent(client, intent)

@@ -4,7 +4,7 @@ import pytest
 from app.commerce.guardrails import Refused, blocked, diet_problem, stricter_diet, tighten
 from app.commerce.schemas import Constraints
 from app.commerce.service import _parse_query
-from app.genie.agent import is_yes
+from app.genie.agent import STATED_LIMIT, is_yes
 
 VEG = {"veg_type": "veg", "jain_friendly": False, "allergens": []}
 JAIN = {"veg_type": "veg", "jain_friendly": True, "allergens": []}
@@ -41,6 +41,16 @@ def test_constraints_only_tighten():
 ])
 def test_yes_detection(text, yes):
     assert is_yes(text) == yes
+
+
+@pytest.mark.parametrize("text,limit", [
+    ("a dessert under 150", 150), ("order something spicy under 300 that arrives in 30 minutes", 300),
+    ("budget of Rs 400 please", 400), ("within 30 minutes", None), ("chicken biryani for two", None),
+])
+def test_stated_price_limit_is_detected_in_code(text, limit):
+    """Eval fix for intent 20: Genie records "under 150" itself, so the server enforces it even if the model forgets."""
+    m = STATED_LIMIT.search(text)
+    assert (int(m.group(1)) if m else None) == limit
 
 
 def test_query_words_become_filters():

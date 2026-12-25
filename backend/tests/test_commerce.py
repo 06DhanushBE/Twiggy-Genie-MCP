@@ -59,6 +59,22 @@ def test_confirmation_id_rules(client, user):
     assert client.post("/api/orders", json={"confirmation_id": pv["confirmation_id"]}, headers=headers).status_code == 400
 
 
+def test_stated_limit_blocks_dish_above_it(client, user):
+    """Intent 20 failed with a Rs 170 dessert against "under 150". With the limit recorded, the server refuses it."""
+    headers, _ = user(diet="veg")
+    client.post("/api/cart/constraints", json={"max_total": 150}, headers=headers)
+    pricey = next(d for d in cat.dishes_of("R001") if d["veg_type"] == "veg" and d["price"] > 150)
+    r = client.post("/api/cart/items", json={"dish_id": pricey["id"]}, headers=headers)
+    assert r.status_code == 400 and "150" in r.text
+
+
+def test_search_falls_back_to_closest_dish(client, user):
+    """Intent 5: Pune has no paneer biryani. Search offers the closest safe match instead of nothing."""
+    headers, _ = user(diet="veg", city="Pune")
+    r = client.get("/api/restaurants", params={"query": "paneer biryani"}, headers=headers).json()
+    assert r["restaurants"] and r["note"].startswith("No exact match")
+
+
 def test_high_value_needs_second_confirmation(client, user):
     headers, _ = user(diet="veg", budget=5000)
     client.post("/api/cart/items", json={"dish_id": "D0001", "quantity": 7}, headers=headers)   # 7 x 343 = 2401

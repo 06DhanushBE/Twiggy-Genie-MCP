@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Awaitable, Callable, TypedDict
 
-from groq import AsyncGroq, BadRequestError
+from groq import APIError, AsyncGroq, RateLimitError
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from mcp import ClientSession
@@ -35,6 +35,10 @@ Understand the request:
   "arrives in 30 minutes" -> max_eta=30; "for two"/"10 biryanis" -> quantity.
 - If the user states an allergy, diet or total limit for this order ("no peanuts", "I'm vegetarian", "under 300"),
   first call set_order_constraints (max_total for "under X").
+- Never invent limits. Use max_price/max_total only for a number the user said, and max_eta only if they mention
+  time. The profile budget is a soft default: go above it if needed and the preview will warn the user.
+- If the exact dish isn't available, pick the closest safe alternative (same cuisine or main ingredient) and continue
+  to the preview instead of asking again.
 - Ask exactly ONE short clarifying question, and call no tools, when there is nothing concrete to search for
   ("something nice") or a reference has no subject ("make it two" with an empty cart). Otherwise act: the profile
   (city, diet, allergies, budget) fills the gaps.
@@ -90,6 +94,15 @@ class Ctx:
 
 
 _llm = AsyncGroq(api_key=GROQ_API_KEY or "missing", max_retries=6)
+
+
+def _model_options() -> dict:
+    """Per-model settings: low reasoning for GPT-OSS (faster, fewer tokens), hidden thinking text for Qwen."""
+    if "gpt-oss" in GROQ_MODEL:
+        return {"reasoning_effort": "low"}
+    if "qwen" in GROQ_MODEL:
+        return {"reasoning_format": "hidden"}
+    return {}
 
 
 # ---------- helpers ----------
@@ -176,8 +189,19 @@ def _time_hint() -> str:
 # - Ordering itself is decided in code, not by the model: after any cart change `tools` previews automatically,
 #   and `_confirmation_gate` lets place_order through only after the user's clear "yes" to that preview
 #   (two separate yeses above Rs 2000). The confirmation id is injected from state, never taken from the model.
+# "under 300", "below Rs 150", "budget 500", "max ₹400" -> a hard limit for this order. Not "within 30 minutes".
+STATED_LIMIT = re.compile(
+    r"\b(?:under|below|less than|within|max(?:imum)?|budget(?: of)?|up ?to|not more than)\s*(?:rs\.?|₹|inr)?\s*"
+    r"(\d{2,6})(?!\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|km)\b)", re.IGNORECASE)
+
+
 async def gate(state: State, runtime: Runtime[Ctx]) -> dict:
     last = state["messages"][-1]["content"]
+    # EVAL FIX (intent 20): a price limit the user states is recorded in code, so the server enforces it even if
+    # the model forgets to call set_order_constraints. Constraints only tighten, so repeating this is harmless.
+    if m := STATED_LIMIT.search(last):
+        await _run_tool(runtime.context, f"limit_{len(state['messages'])}", "set_order_constraints",
+                        {"max_total": int(m.group(1))})
     if not state.get("preview"):
         return {"yes_count": 0}
     if is_yes(last):
@@ -199,7 +223,7 @@ async def agent(state: State, runtime: Runtime[Ctx]) -> dict:
         try:
             stream = await _llm.chat.completions.create(
                 model=GROQ_MODEL, messages=messages, tools=ctx.tools, tool_choice="auto", temperature=0.2,
-                stream=True, max_completion_tokens=1200, **({"reasoning_effort": "low"} if "gpt-oss" in GROQ_MODEL else {}))
+                stream=True, max_completion_tokens=1200, **_model_options())
             async for chunk in stream:
                 usage = getattr(chunk, "usage", None) or getattr(getattr(chunk, "x_groq", None), "usage", None)
                 if usage:
@@ -218,7 +242,9 @@ async def agent(state: State, runtime: Runtime[Ctx]) -> dict:
                         slot["name"] += tc.function.name or ""
                         slot["arguments"] += tc.function.arguments or ""
             break
-        except BadRequestError as exc:  # e.g. the model produced a malformed tool call; retry once
+        except RateLimitError:
+            raise  # quota problems are not the model's fault; let the caller report them
+        except APIError as exc:  # e.g. the model produced a malformed tool call ("Failed to parse"); retry once
             calls = {}
             if not attempt:
                 text = ""
@@ -308,6 +334,13 @@ async def tools(state: State, runtime: Runtime[Ctx]) -> dict:
         except json.JSONDecodeError:
             args = {}
         blocked = ""
+        if name == "set_order_constraints" and args.get("max_total"):
+            # EVAL FIX (intent 5): the model once invented "max_total=400" for "order 10 paneer biryanis", so nothing
+            # fit and it never ordered. A hard limit must be a number the user actually said; otherwise drop it.
+            said = {int(n) for n in re.findall(r"\d+", " ".join(m["content"] for m in state["messages"]
+                                                                 if m["role"] == "user"))}
+            if int(args["max_total"]) not in said:
+                args = {k: v for k, v in args.items() if k != "max_total"}
         if name == "place_order":
             fixed, blocked = _confirmation_gate({**state, "preview": preview, "yes_count": yes_count}, args)
             args = fixed or args

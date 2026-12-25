@@ -813,3 +813,18 @@ body.acct-page .acct main { min-height: 0; overflow-y: auto; padding-right: 6px;
 /* Connect page: one column, sections one after another. */
 body.connect-page main.wide { max-width: 920px; }
 body.connect-page .grid-2 { grid-template-columns: 1fr; gap: 0; }
+
+/* Hover swap must beat the generic "nav link hover" rule, so the selectors are more specific. */
+nav.links a.app-switch:hover, .acct nav a.app-switch:hover, a.app-switch:hover {
+  background: var(--yellow); color: var(--yellow-ink) !important; box-shadow: none; opacity: 1;
+}
+nav.links a.app-switch.yellow:hover, .acct nav a.app-switch.yellow:hover, a.app-switch.yellow:hover {
+  background: var(--red); color: #fff !important;
+}
+
+/* Account page uses the full width: content 75% on the left, section sidebar 25% on the right. */
+body.acct-page .acct { max-width: none; grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr); gap: 20px; padding: 20px 24px; }
+body.acct-page .acct nav { order: 2; }
+body.acct-page .acct main { order: 1; }
+body.acct-page .acct nav a.active { box-shadow: inset -3px 0 0 var(--red); }
+@media (max-width: 860px) { body.acct-page .acct { grid-template-columns: 1fr; } body.acct-page .acct nav { order: 0; } }

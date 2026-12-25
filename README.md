@@ -112,7 +112,7 @@ copy .env.example .env        # then fill it in
 3. `..\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000` and open http://127.0.0.1:8000.
 4. Voice (optional): `..\.venv\Scripts\python.exe voice_agent.py download-files`, then `voice_agent.py dev`.
 5. Claude against your laptop: set `PUBLIC_URL` to your ngrok URL, restart, and run `tunnel.py`.
-6. Tests: `..\.venv\Scripts\python.exe -m pytest` (27 tests; integration tests use your Supabase and clean up).
+6. Tests: `..\.venv\Scripts\python.exe -m pytest` (34 tests; integration tests use your Supabase and clean up).
 
 Without SMTP settings, email codes are printed in the server terminal.
 
@@ -131,4 +131,5 @@ Free Render services sleep when idle (first request takes about 30 s). Voice nee
 
 - **Why the confirmation id lives in code:** `app/commerce/service.py`, comment above `preview_order`; ARCHITECTURE.md section 5.
 - **How Genie decides to ask or act:** `app/genie/agent.py`, comment above `gate`; ARCHITECTURE.md section 7.
-- **One eval failure and what changed:** see the Evals section once results are in.
+- **One eval failure and what changed:** intent 20 (Rs 170 dessert for "under 150") and intent 5 (an invented
+  limit); see "Eval failures and what changed" above. Both fixes are marked `EVAL FIX` in the code.

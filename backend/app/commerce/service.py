@@ -171,6 +171,16 @@ def search_restaurants(user_id: int, query: str = "", cuisine: str = "", veg_onl
     note = (f"{len(hits)} restaurants in {profile['city']} match {applied or 'no filters'}. "
             f"Dishes with the user's allergens ({', '.join(c_search.allergens) or 'none'}) or outside their diet "
             f"({c.diet}) are already removed.")
+    if not hits and len(terms) > 1:
+        # EVAL FIX (intent 5, Pune has no paneer biryani): instead of an empty answer, retry with the most specific
+        # word ("biryani", then "paneer") so the agent gets a safe alternative to offer. Filters and safety stay.
+        for word in sorted(terms, key=lambda t: t not in {"biryani", "curry", "rice", "dosa", "noodles"}):
+            alt = search_restaurants(user_id, word, cuisine, veg_only, max_price, min_rating, max_eta, min_spice,
+                                     max_spice, exclude_allergens, sort, include_closed)
+            if alt.restaurants:
+                alt.note = (f"No exact match for '{query}'. Closest safe alternatives for '{word}' below: offer one "
+                            "and continue to the preview. " + alt.note)
+                return alt
     if not hits:
         note += " Nothing matched: say so, and offer to relax a filter or suggest a safe alternative."
     return SearchResult(restaurants=hits[:5], constraints=c_search, excluded_for_safety=unsafe, note=note)

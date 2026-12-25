@@ -26,7 +26,8 @@ SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").replace(" ", "")  # Gmail shows a
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 # USD per million tokens (input, output), Groq list prices as of Dec 2026. Used for eval cost reports.
-GROQ_PRICES = {"openai/gpt-oss-120b": (0.33, 0.71), "openai/gpt-oss-20b": (0.17, 0.36)}
+GROQ_PRICES = {"openai/gpt-oss-120b": (0.33, 0.71), "openai/gpt-oss-20b": (0.17, 0.36),
+               "qwen/qwen3.8-27b": (0.80, 4.00)}
 
 DEMO_SPEED = float(os.getenv("DEMO_SPEED", "1"))         # order simulator runs this many times faster than real time
 ENFORCE_HOURS = os.getenv("ENFORCE_HOURS", "1") != "0"   # 0 = only the is_open flag decides if a restaurant is open

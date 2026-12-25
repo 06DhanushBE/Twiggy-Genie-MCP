@@ -6,3 +6,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+evals/run.log
+evals/run.err
+evals/server.log
+evals/server.err

@@ -38,7 +38,7 @@ mcp = FastMCP(
         client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=SCOPES, default_scopes=SCOPES),
         revocation_options=RevocationOptions(enabled=True),
     ),
-    # The host changes between localhost and the tunnel; the bearer token is what protects /mcp.
+    # The host differs between localhost and the deployed address; the bearer token is what protects /mcp.
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
 )
 

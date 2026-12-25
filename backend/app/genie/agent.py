@@ -1,8 +1,8 @@
-"""Genie: Twiggy's ordering agent (LangGraph + Groq), using the Twiggy MCP server like any other client.
+"""Genie: Twiggy's ordering agent (LangGraph + an open-weight model on Groq or Modal), using the Twiggy MCP server like any other client.
 
 Graph per user message:  gate -> agent <-> tools -> END
 - gate:   counts the user's explicit "yes" answers to the current preview (code, not prompt).
-- agent:  one Groq call with the MCP tools, streamed token by token.
+- agent:  one LLM call with the MCP tools, streamed token by token.
 - tools:  calls the MCP server with the user's bearer token. place_order is blocked here unless the user said
           yes after a preview (twice above Rs 2000), and its confirmation id comes from state, not from the model.
 """
@@ -14,14 +14,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Awaitable, Callable, TypedDict
 
-from groq import APIError, AsyncGroq, RateLimitError
+from openai import APIError, AsyncOpenAI, RateLimitError
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 from app.commerce.catalogue import IST
-from app.core.config import GROQ_API_KEY, GROQ_MODEL, MCP_INTERNAL_URL
+from app.core.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_PROVIDER, MCP_INTERNAL_URL
 from app.commerce.guardrails import HIGH_VALUE
 
 MAX_STEPS = 10           # LLM calls per user message
@@ -93,16 +93,19 @@ class Ctx:
     steps: int = 0
 
 
-_llm = AsyncGroq(api_key=GROQ_API_KEY or "missing", max_retries=6)
+# One OpenAI-compatible client for both providers: Groq, or our own vLLM server on Modal (see modal/llm.py).
+# The long timeout covers a Modal GPU cold start (the model loads in a minute or two after scaling to zero).
+_llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY or "missing", max_retries=6, timeout=300)
 
 
 def _model_options() -> dict:
     """Per-model settings: low reasoning for GPT-OSS (faster, fewer tokens), hidden thinking text for Qwen."""
-    if "gpt-oss" in GROQ_MODEL:
-        return {"reasoning_effort": "low"}
-    if "qwen" in GROQ_MODEL:
-        return {"reasoning_format": "hidden"}
-    return {}
+    opts: dict = {"stream_options": {"include_usage": True}}   # token counts for the eval report
+    if "gpt-oss" in LLM_MODEL:
+        opts["reasoning_effort"] = "low"
+    if "qwen" in LLM_MODEL and LLM_PROVIDER == "groq":
+        opts["extra_body"] = {"reasoning_format": "hidden"}
+    return opts
 
 
 # ---------- helpers ----------
@@ -222,13 +225,14 @@ async def agent(state: State, runtime: Runtime[Ctx]) -> dict:
     for attempt in range(2):
         try:
             stream = await _llm.chat.completions.create(
-                model=GROQ_MODEL, messages=messages, tools=ctx.tools, tool_choice="auto", temperature=0.2,
+                model=LLM_MODEL, messages=messages, tools=ctx.tools, tool_choice="auto", temperature=0.2,
                 stream=True, max_completion_tokens=1200, **_model_options())
             async for chunk in stream:
-                usage = getattr(chunk, "usage", None) or getattr(getattr(chunk, "x_groq", None), "usage", None)
+                usage = chunk.usage or ((chunk.model_extra or {}).get("x_groq") or {}).get("usage")
                 if usage:
-                    ctx.usage["input"] += usage.prompt_tokens or 0
-                    ctx.usage["output"] += usage.completion_tokens or 0
+                    get = usage.get if isinstance(usage, dict) else lambda k, u=usage: getattr(u, k, 0)
+                    ctx.usage["input"] += get("prompt_tokens") or 0
+                    ctx.usage["output"] += get("completion_tokens") or 0
                 if not chunk.choices:
                     continue
                 delta = chunk.choices[0].delta

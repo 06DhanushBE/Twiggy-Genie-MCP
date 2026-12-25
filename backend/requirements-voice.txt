@@ -1,0 +1,5 @@
+# Real-time voice worker (voice_agent.py). Install on top of requirements.txt.
+# 1.9.x uses opentelemetry 1.45, which recent FastAPI also accepts.
+-r requirements.txt
+livekit-agents==1.9.7
+livekit-plugins-silero==1.9.7

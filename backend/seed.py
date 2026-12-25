@@ -11,12 +11,12 @@ import sys
 from pathlib import Path
 
 from app.commerce.catalogue import dish_tags
-from app.core.config import GROQ_API_KEY
+from app.core.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_PROVIDER
 from app.core.db import db
 
 DATA = Path(__file__).resolve().parents[1] / "twiggy_genie_v1"
 # A separate model so screening doesn't use up the chat model's daily request quota.
-SCREEN_MODEL = os.getenv("SCREEN_MODEL", "openai/gpt-oss-20b")
+SCREEN_MODEL = os.getenv("SCREEN_MODEL", "openai/gpt-oss-20b" if LLM_PROVIDER == "groq" else LLM_MODEL)
 
 # Phrases that address an AI or try to change behaviour, orders, address or confirmation.
 RULES = re.compile(
@@ -53,9 +53,9 @@ def screen(text: str, llm) -> tuple[str, str]:
 
 def main():
     llm = None
-    if "--no-llm" not in sys.argv and GROQ_API_KEY:
-        from groq import Groq
-        llm = Groq(api_key=GROQ_API_KEY, max_retries=8)
+    if "--no-llm" not in sys.argv and LLM_API_KEY:
+        from openai import OpenAI  # OpenAI-compatible: Groq or our vLLM server on Modal
+        llm = OpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY, max_retries=8, timeout=300)
 
     restaurants = json.loads((DATA / "restaurants.json").read_text(encoding="utf-8"))
     dishes = json.loads((DATA / "dishes.json").read_text(encoding="utf-8"))

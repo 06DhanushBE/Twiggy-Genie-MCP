@@ -14,7 +14,7 @@ flowchart LR
         O[OAuth 2.1 server<br/>MCP SDK + auth/oauth.py]
         M[MCP server /mcp<br/>mcp_tools/server.py]
         R[REST API /api<br/>web/api.py]
-        AG[Genie agent<br/>LangGraph + Groq<br/>genie/agent.py]
+        AG[Genie agent<br/>LangGraph + gpt-oss<br/>genie/agent.py]
         S[Services + guardrails<br/>commerce/service.py, guardrails.py, me.py]
         SIM[Order simulator<br/>background task]
     end
@@ -65,10 +65,9 @@ backend/
   sql/                     00_reset, 01_auth, 02_commerce, 03_chat (run in order)
   seed.py                  loads twiggy_genie_v1, screens descriptions
   voice_agent.py           LiveKit voice worker
-  tunnel.py                ngrok tunnel for testing with Claude
   tests/                   pytest suite
 evals/run_evals.py         M6 eval runner
-render.yaml                Render deployment
+modal/                     Modal deployment: web.py (app, 1 always-on container), llm.py (vLLM model), sync_secret.py
 ```
 
 ## 3. Identity and authentication (M1)
@@ -128,7 +127,7 @@ Account security: email verified with 6-digit codes (HMAC-hashed, 10-minute expi
 LangGraph graph per user message: `gate → agent ⇄ tools → END`. There is no in-memory checkpointer: each chat is a `chat_threads` row in Supabase whose `state` (model messages, pending preview, yes count) is loaded before the turn and saved after it. `chat_messages` stores what the user sees (messages and tool trace), and status cards for orders placed in a chat are rebuilt from `order_events`. Chats survive page reloads and server restarts, and a reply is still saved if the browser disconnects mid-answer.
 
 - **gate** counts the user's clear "yes" answers to the current preview (English, Hindi and Hinglish words; anything containing "no", "but", "change" and similar resets it).
-- **agent** makes one streamed Groq call (`openai/gpt-oss-120b` by default) with the MCP tools. The system prompt contains the rules, the current IST time (time-of-day suggestions) and the user's profile and preference memory.
+- **agent** makes one streamed call to an OpenAI-compatible endpoint: Groq (`openai/gpt-oss-120b`) or our own gpt-oss-20b on vLLM on Modal (`LLM_BASE_URL`) with the MCP tools. The system prompt contains the rules, the current IST time (time-of-day suggestions) and the user's profile and preference memory.
 - **tools** calls `/mcp`, applies the confirmation gate, keeps the confirmation id out of the model's view, and emits events.
 
 **Ask vs act:** Genie asks one question, with no tool calls, when there is nothing concrete to search for ("something nice") or a reference has no subject ("make it two" in a new chat). Otherwise it acts and lets the profile (city, diet, allergies, budget) fill the gaps. It always previews and waits for a yes before ordering.
@@ -164,4 +163,5 @@ Every user-owned row has a required `user_id` foreign key, and every query filte
 
 - Only one Genie answer runs per chat at a time (a per-process lock); a second message to the same chat gets 409.
 - The login rate limiter is per process.
-- Groq's free tier allows about 200K tokens per day per model, which limits how many evals can run per day.
+- Groq's free tier allows about 200K tokens per day per model; our own model on Modal has no quota but is billed per GPU second.
+- Modal ends web requests after 150 s: the order-event stream reconnects with Last-Event-ID, and long Genie replies are recovered from the saved chat.

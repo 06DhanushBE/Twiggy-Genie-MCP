@@ -152,6 +152,7 @@ async function send(text) {
   if (!text || busy) return;
   busy = true; sendBtn.disabled = true; input.value = "";
   const turn = startTurn(text);
+  let finished = false;
   try {
     const res = await fetch("/genie/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json", "X-CSRF": csrf },
@@ -174,16 +175,35 @@ async function send(text) {
         const chunk = buffer.slice(0, cut); buffer = buffer.slice(cut + 2);
         const data = chunk.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
         if (!data) continue;
-        onEvent(turn, JSON.parse(data));
+        const ev = JSON.parse(data);
+        if (ev.type === "done") finished = true;
+        onEvent(turn, ev);
       }
     }
   } catch (e) {
-    turn.reply += "\nConnection problem: " + e.message;
-    turn.bubble.innerHTML = md(turn.reply);
+    if (!thread) { turn.reply += "\nConnection problem: " + e.message; turn.bubble.innerHTML = md(turn.reply); }
   } finally {
     busy = false; sendBtn.disabled = false; input.focus();
     endTurn(turn);
   }
+  // The host ends web requests after 150 s, but Genie keeps working and saves its reply. If the stream stopped
+  // before the end, wait for the saved reply and redraw the chat from history.
+  if (!finished && thread) await waitForSavedReply(thread);
+}
+
+async function waitForSavedReply(id) {
+  voiceState("Still working…");
+  for (let i = 0; i < 100; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    if (id !== thread) break;                 // user switched chats
+    try {
+      const data = await api("GET", `/genie/api/threads/${id}`);
+      if (!data.busy) { await openThread(id); break; }
+    } catch { /* keep waiting */ }
+  }
+  voiceState("");
+  api("GET", "/api/cart").then(renderCart).catch(() => {});
+  loadOrders();
 }
 
 // ---------- cart panel ----------

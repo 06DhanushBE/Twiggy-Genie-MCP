@@ -78,7 +78,8 @@ def get_thread(thread_id: str, request: Request):
                           "at": max(parse_time(e["at"]), placed_at[e["order_id"]])})
     items.sort(key=lambda x: (x["at"], x["kind"] == "status"))
     return {"id": thread["id"], "title": thread["title"], "items": items,
-            "awaiting_confirmation": bool((thread["state"] or {}).get("preview"))}
+            "awaiting_confirmation": bool((thread["state"] or {}).get("preview")),
+            "busy": genie_chat.busy(thread["id"])}   # True while Genie is still answering in this chat
 
 
 @router.delete("/genie/api/threads/{thread_id}")
@@ -169,14 +170,19 @@ async def order_events(request: Request):
         return db.table("order_events").select("*").eq("user_id", user["id"]).gt("id", after).order("id") \
             .execute().data
 
+    # Modal ends any web request after 150 s, so the stream closes itself every 2 minutes. The browser's
+    # EventSource reconnects (after `retry` ms) and sends Last-Event-ID, so it resumes exactly where it left off.
+    resume = request.headers.get("last-event-id", "")
+
     async def stream():
-        after = await anyio.to_thread.run_sync(latest_id)
-        yield ": connected\n\n"
-        while not await request.is_disconnected():
+        after = int(resume) if resume.isdigit() else await anyio.to_thread.run_sync(latest_id)
+        yield "retry: 1000\n: connected\n\n"
+        started = asyncio.get_running_loop().time()
+        while not await request.is_disconnected() and asyncio.get_running_loop().time() - started < 120:
             for e in await anyio.to_thread.run_sync(poll, after):
                 after = e["id"]
-                yield _sse({"type": "order_event", "order_id": e["order_id"], "status": e["status"],
-                            "message": e["message"], "at": e["at"]})
+                yield f"id: {e['id']}\n" + _sse({"type": "order_event", "order_id": e["order_id"],
+                                                 "status": e["status"], "message": e["message"], "at": e["at"]})
             yield ": ping\n\n"
             await asyncio.sleep(2)
 

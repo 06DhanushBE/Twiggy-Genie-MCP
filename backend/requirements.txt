@@ -6,12 +6,8 @@ email-validator
 jinja2
 python-multipart
 mcp>=1.25,<2
-groq>=0.30
 langgraph>=1.0,<2
+openai>=1.40          # OpenAI-compatible client for Groq and our vLLM server on Modal
 httpx
 tzdata
-ngrok
-# Real-time voice. 1.9.x uses opentelemetry 1.45, which recent FastAPI also accepts.
-livekit-agents==1.9.7
-livekit-plugins-silero==1.9.7
-livekit-api>=1.0
+livekit-api>=1.0      # issues voice room tokens; the voice worker itself is in requirements-voice.txt

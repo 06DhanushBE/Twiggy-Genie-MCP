@@ -1,7 +1,11 @@
 """Shared fixtures. Integration tests use the real Supabase project from .env and clean up their own users."""
 import logging
+import os
 
 import pytest
+
+# Tests must not depend on the time of day: only the dataset's is_open flag closes a restaurant (as deployed).
+os.environ["ENFORCE_HOURS"] = "0"
 from fastapi.testclient import TestClient
 
 logging.disable(logging.CRITICAL)

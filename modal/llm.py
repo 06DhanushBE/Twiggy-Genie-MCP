@@ -17,6 +17,9 @@ import modal
 
 MODEL = "openai/gpt-oss-20b"
 PORT = 8000
+# Keep the GPU running (no cold start) during a demo window:  LLM_WARM=1 modal deploy modal/llm.py
+# Back to scale-to-zero afterwards:                          modal deploy modal/llm.py      (an H100 is ~$4/hour)
+WARM = int(os.getenv("LLM_WARM", "0"))
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -34,6 +37,7 @@ app = modal.App("twiggy-llm", image=image)
     secrets=[modal.Secret.from_name("twiggy-llm")],
     volumes={"/root/.cache/huggingface": hf_cache, "/root/.cache/vllm": vllm_cache},
     scaledown_window=5 * 60,         # back to zero GPUs after 5 idle minutes
+    min_containers=WARM,
     max_containers=1,
     timeout=24 * 60 * 60,
 )

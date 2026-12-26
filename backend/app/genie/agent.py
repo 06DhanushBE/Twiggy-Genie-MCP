@@ -14,14 +14,15 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Awaitable, Callable, TypedDict
 
-from openai import APIError, AsyncOpenAI, RateLimitError
+from openai import APIConnectionError, APIError, APITimeoutError, AsyncOpenAI, RateLimitError
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 from app.commerce.catalogue import IST
-from app.core.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_PROVIDER, MCP_INTERNAL_URL
+from app.core.config import (FALLBACK_LLM_BASE_URL, LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_PROVIDER,
+                             MCP_INTERNAL_URL)
 from app.commerce.guardrails import HIGH_VALUE
 
 MAX_STEPS = 10           # LLM calls per user message
@@ -91,19 +92,28 @@ class Ctx:
     usage: dict = field(default_factory=lambda: {"input": 0, "output": 0, "llm_calls": 0})
     trace: list[dict] = field(default_factory=list)
     steps: int = 0
+    use_fallback: bool = False   # set when Groq is rate limited; the rest of the turn uses our Modal model
 
 
 # One OpenAI-compatible client for both providers: Groq, or our own vLLM server on Modal (see modal/llm.py).
-# The long timeout covers a Modal GPU cold start (the model loads in a minute or two after scaling to zero).
-_llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY or "missing", max_retries=6, timeout=300)
+# Groq's free tier allows 8,000 tokens a minute, less than one multi-step turn needs, so Groq calls fail fast and
+# fall back to our Modal model (FALLBACK_LLM_BASE_URL) instead of retrying for minutes. The Modal client waits
+# longer because the GPU may be starting from zero.
+if LLM_PROVIDER == "groq":
+    _llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY or "missing", max_retries=1, timeout=45)
+else:
+    _llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY or "missing", max_retries=2, timeout=600)
+_fallback = (AsyncOpenAI(base_url=FALLBACK_LLM_BASE_URL, api_key=LLM_API_KEY, max_retries=2, timeout=600)
+             if LLM_PROVIDER == "groq" and FALLBACK_LLM_BASE_URL else None)
+FALLBACK_MODEL = "openai/gpt-oss-20b"
 
 
-def _model_options() -> dict:
+def _model_options(model: str = LLM_MODEL) -> dict:
     """Per-model settings: low reasoning for GPT-OSS (faster, fewer tokens), hidden thinking text for Qwen."""
     opts: dict = {"stream_options": {"include_usage": True}}   # token counts for the eval report
-    if "gpt-oss" in LLM_MODEL:
+    if "gpt-oss" in model:
         opts["reasoning_effort"] = "low"
-    if "qwen" in LLM_MODEL and LLM_PROVIDER == "groq":
+    if "qwen" in model and LLM_PROVIDER == "groq":
         opts["extra_body"] = {"reasoning_format": "hidden"}
     return opts
 
@@ -222,11 +232,12 @@ async def agent(state: State, runtime: Runtime[Ctx]) -> dict:
                    f"{state.get('yes_count', 0)} of {2 if p['high_value'] else 1} needed.")
     messages = [{"role": "system", "content": system}, *history_window(state["messages"])]
     text, calls = "", {}
-    for attempt in range(2):
+    for attempt in range(3):   # first try, one retry, and one switch to the fallback model
         try:
-            stream = await _llm.chat.completions.create(
-                model=LLM_MODEL, messages=messages, tools=ctx.tools, tool_choice="auto", temperature=0.2,
-                stream=True, max_completion_tokens=1200, **_model_options())
+            client, model = (_fallback, FALLBACK_MODEL) if ctx.use_fallback else (_llm, LLM_MODEL)
+            stream = await client.chat.completions.create(
+                model=model, messages=messages, tools=ctx.tools, tool_choice="auto", temperature=0.2,
+                stream=True, max_completion_tokens=1200, **_model_options(model))
             async for chunk in stream:
                 usage = chunk.usage or ((chunk.model_extra or {}).get("x_groq") or {}).get("usage")
                 if usage:
@@ -246,8 +257,12 @@ async def agent(state: State, runtime: Runtime[Ctx]) -> dict:
                         slot["name"] += tc.function.name or ""
                         slot["arguments"] += tc.function.arguments or ""
             break
-        except RateLimitError:
-            raise  # quota problems are not the model's fault; let the caller report them
+        except (RateLimitError, APITimeoutError, APIConnectionError):
+            if _fallback is None or ctx.use_fallback:
+                raise  # quota or connection problems are not the model's fault; let the caller report them
+            ctx.use_fallback = True  # the rest of this turn runs on our own model on Modal
+            text, calls = "", {}
+            continue
         except APIError as exc:  # e.g. the model produced a malformed tool call ("Failed to parse"); retry once
             calls = {}
             if not attempt:

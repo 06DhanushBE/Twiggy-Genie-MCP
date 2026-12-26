@@ -45,6 +45,7 @@ class GenieVoice(Agent):
     def __init__(self, user_id: int, thread_id: str, room) -> None:
         super().__init__(instructions="Genie voice. Replies are produced by the Genie graph in llm_node.")
         self.user_id, self.thread_id, self.room = user_id, thread_id, room
+        self.turns = 0
 
     async def publish(self, event: dict) -> None:
         payload = json.dumps(event, ensure_ascii=False, default=str)
@@ -60,13 +61,18 @@ class GenieVoice(Agent):
     async def llm_node(self, chat_ctx: llm.ChatContext, tools, model_settings):
         text = next((m.text_content for m in reversed(chat_ctx.items)
                      if getattr(m, "type", "") == "message" and m.role == "user" and m.text_content), "")
-        if not text.strip():
+        text = fix_transcript(text)
+        if not text:
             return
-        await self.publish({"type": "user_text", "text": text})
+        # Every event carries this turn's id, so the page puts each reply in the right bubble even when the user
+        # speaks again before the previous answer has finished.
+        self.turns += 1
+        turn = self.turns
+        await self.publish({"type": "user_text", "text": text, "turn": turn})
         spoken: asyncio.Queue = asyncio.Queue()
 
         async def emit(event: dict) -> None:
-            await self.publish(event)
+            await self.publish({**event, "turn": turn})
             if event["type"] == "token":
                 await spoken.put(event["text"])
             elif event["type"] == "error":
@@ -77,12 +83,20 @@ class GenieVoice(Agent):
                 await genie_chat.run_and_save(self.user_id, self.thread_id, text, emit, voice=True)
             finally:
                 await spoken.put(None)
-                await self.publish({"type": "done"})
+                await self.publish({"type": "done", "turn": turn})
 
         # Not cancelled if the user interrupts: the answer still finishes and is saved to the chat.
         asyncio.create_task(work())
         while (chunk := await spoken.get()) is not None:
             yield speakable(chunk)
+
+
+# Speech-to-text often hears "two" as "too", "to" or "true" in short ordering phrases ("make it two").
+_TWO = re.compile(r"\b(make it|for|order|get me|add)\s+(too|to|true|tu)\b", re.IGNORECASE)
+
+
+def fix_transcript(text: str) -> str:
+    return _TWO.sub(lambda m: f"{m.group(1)} two", text.strip())
 
 
 server = AgentServer()
@@ -100,7 +114,7 @@ async def entrypoint(ctx: agents.JobContext):
         vad=silero.VAD.load(),
         llm=GenieOnly(),
         turn_detection="stt",
-        min_endpointing_delay=0.5,
+        min_endpointing_delay=1.2,   # wait a little longer before ending a sentence, so one sentence isn't split
         max_endpointing_delay=6.0,
     )
     await session.start(agent=GenieVoice(user_id, thread_id, ctx.room), room=ctx.room)

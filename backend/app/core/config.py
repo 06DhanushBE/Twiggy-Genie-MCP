@@ -42,6 +42,8 @@ else:
     LLM_BASE_URL = "https://api.groq.com/openai/v1"
     LLM_API_KEY = GROQ_API_KEY
     LLM_MODEL = GROQ_MODEL
+# When Groq is the main provider: our Modal model takes over a turn that hits Groq's rate limit.
+FALLBACK_LLM_BASE_URL = os.getenv("FALLBACK_LLM_BASE_URL", "").strip().rstrip("/") if LLM_PROVIDER == "groq" else ""
 # USD per million tokens (input, output), Groq list prices as of Dec 2026. Used for eval cost reports.
 GROQ_PRICES = {"openai/gpt-oss-120b": (0.33, 0.71), "openai/gpt-oss-20b": (0.17, 0.36),
                "qwen/qwen3.8-27b": (0.80, 4.00)}

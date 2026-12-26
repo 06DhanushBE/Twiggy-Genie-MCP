@@ -67,7 +67,7 @@ backend/
   voice_agent.py           LiveKit voice worker
   tests/                   pytest suite
 evals/run_evals.py         M6 eval runner
-modal/                     Modal deployment: web.py (app, 1 always-on container), llm.py (vLLM model), sync_secret.py
+modal/                     Modal deployment: web.py (app, 1 always-on container), voice.py (LiveKit worker, always on), llm.py (vLLM model), sync_secret.py
 ```
 
 ## 3. Identity and authentication (M1)

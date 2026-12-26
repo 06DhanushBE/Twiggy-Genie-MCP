@@ -127,7 +127,7 @@ backend/
   voice_agent.py         LiveKit voice worker
   tests/                 pytest: rules (unit) and commerce/MCP (integration)
 evals/run_evals.py       M6 eval runner
-modal/                   Modal deployment: web.py (app), llm.py (vLLM model), sync_secret.py
+modal/                   Modal deployment: web.py (app), voice.py (voice worker), llm.py (vLLM model), sync_secret.py
 ```
 
 ## Run locally
@@ -161,6 +161,7 @@ Live: `https://bedhanush1--twiggy.us-east.modal.run` (web app, one always-on CPU
 # .env: MODAL_PUBLIC_URL=https://<workspace>--twiggy.<region>.modal.run, LLM_API_KEY=<any long random text>
 .venv\Scripts\python.exe modal\sync_secret.py     # copies the needed .env values into Modal secrets
 .venv\Scripts\modal.exe deploy modal\web.py       # Twiggy, /mcp, Genie
+.venv\Scripts\modal.exe deploy modal\voice.py     # real-time voice worker (always on)
 .venv\Scripts\modal.exe deploy modal\llm.py       # optional: our own model
 ```
 
@@ -174,8 +175,8 @@ container picks up the new secret). Empty `LLM_BASE_URL` means Groq.
   last event id; if a Genie reply outlasts its stream, the page waits for the saved reply and redraws the chat.
 - **The model's cost:** billed per GPU second. The graders' MCP tests don't use it (their own agent calls our
   tools), so it only runs for Genie chats and our evals, and scales to zero after 5 idle minutes.
-- **Voice:** run the worker on your machine pointed at the live server:
-  `$env:PUBLIC_URL= + H + ; ..\.venv\Scripts\python.exe voice_agent.py start`.
+- **Voice:** `modal deploy modal/voice.py` runs the LiveKit voice worker in its own always-on container.
+  Tap the mic in Genie: LiveKit dispatches the session to that worker, which uses the same Genie graph and `/mcp`.
 
 ## Walkthrough notes
 

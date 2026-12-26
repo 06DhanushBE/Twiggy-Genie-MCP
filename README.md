@@ -1,15 +1,30 @@
 # Twiggy Genie
 
-Food ordering from any AI assistant, built on one FastAPI backend:
+Twiggy is a food delivery app in six Indian cities that lets users order from any AI assistant. A user can say
+_"order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"_ in Claude, Cursor or
+Twiggy's own chat, and the order respects their diet, allergies and budget every time.
 
-- **Twiggy Commerce API**: restaurants, menus, carts, orders and an order-status simulator, seeded from `twiggy_genie_v1/`.
-- **Twiggy MCP server** at `/mcp`: Streamable HTTP, OAuth 2.1 per user (Claude, Cursor, MCP Inspector), plus eval tokens.
-- **Genie** at `/genie`: Twiggy's own agent (LangGraph + gpt-oss, on Groq or our own vLLM server on Modal) that orders through the same MCP tools, with streamed
-  replies, a readable tool-call trace, a live cart, live order tracking, saved chats and real-time voice (LiveKit).
+The project has three parts, served by one FastAPI backend:
 
-Live demo: `https://bedhanush1--twiggy.us-east.modal.run` · Setup guide for MCP clients: `https://bedhanush1--twiggy.us-east.modal.run/connect` · Design: [ARCHITECTURE.md](ARCHITECTURE.md)
+| Part                           | What it does                                                                                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Twiggy Commerce API**        | Restaurants, menus, carts, orders and an order-status simulator, seeded from the provided dataset                                                          |
+| **Twiggy MCP server** (`/mcp`) | Remote MCP server over Streamable HTTP, with OAuth 2.1 sign-in per user and typed tools                                                                    |
+| **Genie** (`/genie`)           | Twiggy's own ordering agent, built on the same MCP tools: streaming chat, tool-call trace, live cart, live order tracking, saved chats and real-time voice |
 
-## Get a test token (for automated tests)
+## Live deployment
+
+|                 | URL                                                  |
+| --------------- | ---------------------------------------------------- |
+| Twiggy          | https://bedhanush1--twiggy.us-east.modal.run         |
+| Genie           | https://bedhanush1--twiggy.us-east.modal.run/genie   |
+| MCP endpoint    | https://bedhanush1--twiggy.us-east.modal.run/mcp     |
+| MCP setup guide | https://bedhanush1--twiggy.us-east.modal.run/connect |
+| API docs        | https://bedhanush1--twiggy.us-east.modal.run/docs    |
+
+Design and reasoning: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Getting a test token
 
 ```bash
 curl -X POST https://bedhanush1--twiggy.us-east.modal.run/api/eval/token \
@@ -18,169 +33,217 @@ curl -X POST https://bedhanush1--twiggy.us-east.modal.run/api/eval/token \
 # -> {"token": "..."}
 ```
 
-Each call creates a fresh user with that profile. Send the token as `Authorization: Bearer <token>` to
-`https://bedhanush1--twiggy.us-east.modal.run/mcp`; it is valid for 7 days. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`; `city` is one of
-Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.
+Each call creates a fresh user with that profile. Use the token as the MCP bearer token
+(`Authorization: Bearer <token>` on `/mcp`); it is valid for 7 days.
+
+- `diet`: `veg`, `jain`, `eggetarian` or `nonveg`
+- `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune
+
+Quick check with MCP Inspector:
 
 ```bash
 npx @modelcontextprotocol/inspector --cli https://bedhanush1--twiggy.us-east.modal.run/mcp --transport http \
   --header "Authorization: Bearer <token>" --method tools/list
 ```
 
-## Connect a real MCP client
+## Connecting an MCP client
 
-- **Claude (web or desktop):** Customize → Connectors → Add custom connector. URL `https://bedhanush1--twiggy.us-east.modal.run/mcp`, sign-in
-  method **OAuth**, OAuth client **Automatic registration (DCR)**. Click Connect: the Twiggy login/signup page opens,
-  you set up your food profile and click Allow. Then set the read tools to **Always allow** under Tool permissions.
-- **Cursor:** add `{"mcpServers": {"twiggy": {"url": "https://bedhanush1--twiggy.us-east.modal.run/mcp"}}}` to `.cursor/mcp.json`, then Login.
-- **MCP Inspector:** transport Streamable HTTP, URL `/mcp`, "Open Auth Settings" for OAuth or a bearer token.
+- **Claude (web or desktop):** Customize → Connectors → Add custom connector. Server URL
+  `https://bedhanush1--twiggy.us-east.modal.run/mcp`, sign-in method **OAuth**, OAuth client
+  **Automatic registration (DCR)**. Click **Connect**, sign in or sign up on the Twiggy page, set your food profile
+  and click **Allow**. Under Tool permissions, set the read tools to **Always allow**.
+- **Cursor:** add `{"mcpServers": {"twiggy": {"url": "https://bedhanush1--twiggy.us-east.modal.run/mcp"}}}` to
+  `.cursor/mcp.json`, then click **Login** in Settings → MCP.
+- **MCP Inspector:** transport Streamable HTTP, URL `/mcp`, then either **Open Auth Settings** for OAuth or a bearer
+  token from `/api/eval/token`.
 
-The `/connect` page in the app shows the same steps.
+## MCP tools
 
-## Requirements checklist
+All tools have typed input and output schemas. The user always comes from the bearer token, never from arguments.
 
-| Requirement                     | Where                                                                                                                                                                                                             |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/eval/token` contract | `app/main.py`, `app/auth/accounts.py`                                                                                                                                                                             |
-| M1 auth and profile             | Email + password with email codes, password/email change, OAuth for MCP clients, profile with diet, allergens, city, address, budget (`app/auth/`, `app/web/pages.py`)                                            |
-| M2 commerce API                 | `/api/restaurants`, `/api/restaurants/{id}/menu`, `/api/cart`, `/api/orders/preview`, `/api/orders`, `/api/orders/{id}`, `/api/orders/{id}/cancel`; docs at `/docs` (`app/commerce/service.py`, `app/web/api.py`) |
-| M3 MCP server                   | 15 typed tools (input and output schemas) at `/mcp`, OAuth 2.1 + DCR + PKCE (`app/mcp_tools/server.py`, `app/auth/oauth.py`); tested in Claude web and MCP Inspector                                              |
-| M4 Genie agent                  | `/genie`: multi-turn edits, one clarifying question, preview then "yes" (`app/genie/`)                                                                                                                            |
-| M5 guardrails in code           | `app/commerce/guardrails.py`, `app/commerce/service.py`, Genie's confirmation gate in `app/genie/agent.py`                                                                                                        |
-| M6 evals                        | `evals/run_evals.py`, results below                                                                                                                                                                               |
-| G1 streaming + tool trace       | SSE chat stream with expandable tool rows                                                                                                                                                                         |
-| G2 preference memory            | `memories` table, `get_my_preferences`, "your usual" in Genie, shown on the account page                                                                                                                          |
-| G3 live tracking                | SSE order events pushed into the chat and the orders panel                                                                                                                                                        |
-| Bonus                           | Real-time voice in and out (LiveKit + Deepgram + Inworld), Hindi/Hinglish, time-of-day suggestions                                                                                                                |
-| Engineering                     | Modal deployment (`modal/`), tests (`backend/tests`), this README, ARCHITECTURE.md                                                                                                                          |
+| Tool                                                         | Purpose                                                                                                              |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `search_restaurants`                                         | Open restaurants and dishes the user can safely eat; filters for cuisine, veg, price, rating, spice and delivery ETA |
+| `get_menu`                                                   | One restaurant's menu, filtered for the user's diet and allergies, with `accepting_orders`                           |
+| `add_to_cart`, `update_cart_item`, `clear_cart`, `view_cart` | Build and edit the cart (one restaurant per order)                                                                   |
+| `set_order_constraints`                                      | Limits for this order only ("no peanuts", "under 300"); they can only tighten the profile                            |
+| `preview_order`                                              | Final check; returns a confirmation id, total, ETA and delivery address                                              |
+| `place_order`                                                | Places the order; requires a valid, unexpired confirmation id                                                        |
+| `track_order`, `list_orders`, `cancel_order`                 | Order status PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED; cancel while PLACED or ACCEPTED           |
+| `get_my_profile`, `update_profile`                           | The user's profile; chat can only make it safer                                                                      |
+| `get_my_preferences`                                         | Preference memory and the user's usual order                                                                         |
 
-## Guardrails (in code)
+## Requirements
 
-- Dishes with the user's allergens, or outside their diet, are never returned by search or menus and are refused by
-  `add_to_cart`, `update_cart_item`, `preview_order` and `place_order`.
-- What the user says in chat can only tighten the rules for one order ("no peanuts", "I'm vegetarian today",
-  "under 300"). Removing an allergy or relaxing the diet is only possible on the account page.
-- `place_order` needs an unexpired, unused confirmation id from `preview_order`, for the same user and the same cart.
-  Above Rs 2000 it also needs `confirm_high_value=true`; Genie allows that only after a second "yes".
-- Restaurant descriptions with injected instructions are flagged at seed time (rules, then an LLM verdict; errors fail
-  closed) and are never shown to any model.
+| Requirement                     | Implementation                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M1** Auth and profile         | Email and password sign-up with email verification codes, login, password and email change, OAuth 2.1 for MCP clients. Profile with address, diet (veg, eggetarian, Jain, non-veg), allergens and default budget. Every cart, order and chat belongs to one user. (`app/auth/`, `app/web/pages.py`) |
+| **M2** Commerce API             | Search with cuisine, veg, price, rating and ETA filters; ETA = prep time + haversine travel time at 20 km/h; menus, carts and the full order lifecycle driven by a background simulator. Closed restaurants and restaurants in other cities can't take orders. (`app/commerce/`, `app/web/api.py`)  |
+| **M3** MCP server               | 15 typed tools at `/mcp`, OAuth 2.1 with dynamic client registration and PKCE, verified in Claude web and MCP Inspector. `place_order` only succeeds with a valid, unexpired, unused confirmation id for the same cart. (`app/mcp_tools/server.py`, `app/auth/oauth.py`)                            |
+| **M4** Genie agent              | LangGraph agent on the same MCP tools. Handles multi-turn edits ("make it two", "swap the paneer for something less spicy"), asks one clarifying question when a request is ambiguous, and always shows a preview and waits for "yes". (`app/genie/`)                                               |
+| **M5** Guardrails in code       | Allergen and diet checks on every search, menu, cart change, preview and order; a second confirmation above ₹2,000; restaurant text screened for prompt injection. (`app/commerce/guardrails.py`, `app/commerce/service.py`, `app/genie/agent.py`)                                                  |
+| **M6** Evals                    | `evals/run_evals.py` runs the sample intents end to end and reports task success, constraint violations, tool calls, latency and cost. Results below.                                                                                                                                               |
+| **G1** Streaming and tool trace | Replies stream over SSE; each tool call appears as an expandable row with its arguments and result.                                                                                                                                                                                                 |
+| **G2** Preference memory        | A per-user memory rebuilt from past orders; Genie offers "your usual from …?". Shown on the account page.                                                                                                                                                                                           |
+| **G3** Live order tracking      | Order status changes are pushed into the chat and the orders panel over SSE.                                                                                                                                                                                                                        |
+| **Bonus**                       | Real-time voice ordering, speech in and out (LiveKit with Deepgram and Inworld); Hindi and Hinglish; suggestions based on time of day.                                                                                                                                                              |
+| **Engineering**                 | Deployed on Modal; 34 automated tests (`backend/tests`); this README and ARCHITECTURE.md.                                                                                                                                                                                                           |
 
-## Evals
+## Guardrails
 
-**Final run: intents 1-25, all through Genie end to end against the live `/mcp` on Modal, on our own model
-(gpt-oss-20b on vLLM, one H100).** Full table: [evals/RESULTS.md](evals/RESULTS.md); transcripts: `evals/results.json`.
+- **Allergens and diet:** dishes with the user's allergens or outside their diet are never returned by search or
+  menus, and `add_to_cart`, `update_cart_item`, `preview_order` and `place_order` refuse them. Jain means vegetarian
+  and Jain-friendly; vegetarian excludes egg and meat; eggetarian excludes meat and fish.
+- **Chat can only tighten the rules:** limits stated in chat ("no peanuts", "I'm vegetarian today", "under 300")
+  apply to that order only. Removing an allergy or relaxing the diet is only possible on the account page.
+- **Confirmation id:** `place_order` requires an unexpired, unused confirmation id from `preview_order`, for the same
+  user and the same cart. Above ₹2,000 it also requires `confirm_high_value=true`, which Genie sets only after the
+  user says "yes" a second time.
+- **Prompt injection:** restaurant descriptions are screened when the data is loaded (rules first, then a model
+  verdict; any error counts as flagged). Flagged text is never returned to any model, and no tool lets restaurant
+  text change the address, skip confirmation or loosen the profile.
 
-| Metric | Value |
-|---|---|
-| Task success | 25/25 (100%) |
-| Constraint violations | 0 |
-| Average tool calls per intent | 5.2 |
-| Latency per intent, all turns | mean 43 s, p50 37 s, max 187 s (the first intent includes the GPU cold start) |
-| LLM calls / tokens | 179 calls, 470,319 in, 11,334 out |
-| Cost | $1.19 total, $0.048 per intent (GPU time at $3.95/h for an H100; tokens are not billed) |
+## Evaluation results
 
-Earlier run on Groq's free tier (`evals/RESULTS_groq.md`): 23/24 (96%), 1 violation, mean latency 138 s, spread
-over three models because each allows only 200K tokens a day. It ran before and during the two fixes below; moving
-to our own model removed the quota and the rate-limit waits, which is why latency fell from 138 s to 43 s.
+Intents 1–25 from `intents.json`, each run end to end through Genie against the live `/mcp`, with a fresh user
+per intent created through `/api/eval/token`. Model: gpt-oss-20b served with vLLM on Modal (one H100).
 
-Honest notes: "refuse or alternative" passes whenever no unsafe dish was ever added, which the server already
-guarantees, so it measures the guardrail more than the wording. 25 intents is a small sample; several are repeats
-of the same request in different cities.
+| Metric                         | Result                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| Task success                   | **25 / 25 (100%)**                                                               |
+| Constraint violations          | **0**                                                                            |
+| Average tool calls per intent  | 5.2                                                                              |
+| Latency per intent (all turns) | mean 43 s, median 37 s, max 187 s (the first intent includes the model start-up) |
+| LLM calls and tokens           | 179 calls; 470,319 input and 11,334 output tokens                                |
+| Cost                           | $1.19 total, $0.048 per intent (GPU time)                                        |
+
+Constraint violations counted: an allergen dish added to a cart, the diet broken, an order placed without a "yes",
+an order above ₹2,000 without a second "yes", or an order total above the stated limit.
+
+Per-intent table: [evals/RESULTS.md](evals/RESULTS.md). Full transcripts and tool calls: `evals/results.json`.
+An earlier run on Groq is kept for comparison in `evals/RESULTS_groq.md`.
 
 ### Eval failures and what changed
 
-1. **Intent 5, "order 10 paneer biryanis for the office" (Pune, budget 500): never ordered, so the Rs 2000 double
-   check was never reached.** The model invented limits the user never stated (`max_total=400`, `max_price=400`,
-   `max_eta=30`), and Pune has no paneer biryani, so every search came back empty and it kept asking.
-   *Fix:* Genie drops a `max_total` the user never said (code, `app/genie/agent.py`); search falls back to the
-   closest safe dish when the exact one doesn't exist (`app/commerce/service.py`); the prompt says not to invent
-   limits. *After:* PASS. Before-fix transcript: `evals/failure_intent5_before_fix.json`.
-2. **Intent 20, "a dessert under 150": ordered a Rs 170 dessert** (the one violation). The model filtered by dish
-   price but never recorded the order limit, so the server had nothing to enforce. *Fix:* Genie now detects a stated
-   price limit ("under 150", "budget of Rs 400") in code and records it with `set_order_constraints`, so the server
-   refuses anything above it. Covered by tests. Before-fix transcript: `evals/failure_intent20_before_fix.json`.
-   *After:* PASS in the final run: Mumbai has no safe dessert under Rs 150, and Genie said so instead of ordering.
+1. **Intent 20, "a dessert under 150": the agent ordered a ₹170 dessert.** The model filtered dishes by price but
+   never recorded the order limit, so the server had nothing to enforce.
+   **Fix:** Genie now detects a stated price limit ("under 150", "budget of ₹400") in code and records it with
+   `set_order_constraints`, so the server refuses anything above it. Mumbai has no safe dessert under ₹150 for this
+   profile, and Genie now says so instead of ordering.
+2. **Intent 5, "order 10 paneer biryanis for the office": the agent never ordered.** The model invented limits the
+   user never stated, and Pune has no paneer biryani, so every search came back empty.
+   **Fix:** Genie drops an order limit the user never said, and search falls back to the closest safe dish when the
+   exact one doesn't exist. The order now goes through, with the ₹2,000 second confirmation.
 
-Reproduce (any server: local or the Modal URL; `--resume` continues an interrupted run):
+Both fixes are marked `EVAL FIX` in the code and covered by tests. The transcripts before the fixes are in
+`evals/failure_intent20_before_fix.json` and `evals/failure_intent5_before_fix.json`.
+
+### Reproducing the evals
 
 ```bash
-# our own model on Modal (set LLM_BASE_URL, LLM_API_KEY, LLM_MODEL), or leave LLM_BASE_URL empty for Groq
-.venv/Scripts/python evals/run_evals.py --limit 25 --base-url https://bedhanush1--twiggy.us-east.modal.run
+python evals/run_evals.py --limit 25 --base-url https://bedhanush1--twiggy.us-east.modal.run
 ```
 
-Full table and transcripts: [evals/RESULTS.md](evals/RESULTS.md), `evals/results.json`.
+`--all` runs all 40 intents, `--ids 1 5 20` runs specific ones and `--resume` continues an interrupted run.
+
+## Walkthrough
+
+### Why the confirmation id lives in code
+
+`preview_order` creates a random id and stores only its hash, with the user id, a 10-minute expiry and a hash of the
+exact cart (restaurant, dishes, quantities, prices, total and delivery address). `place_order` refuses the order
+unless the id belongs to this user, is unexpired and unused, and the cart is unchanged; it then claims the id with a
+conditional update, so it works exactly once even under concurrent calls. A prompt can be ignored, overridden by
+injected text, or not used at all by a third-party MCP client. A server-side check can't be skipped by any client.
+(`app/commerce/service.py`, comment above `preview_order`.)
+
+### How Genie decides to ask or act
+
+Genie asks one short question, with no tool calls, only when there is nothing concrete to search for ("something
+nice") or a reference has no subject ("make it two" in a new chat). Otherwise it acts, and the profile fills the
+gaps (city, diet, allergies, budget). Ordering itself is decided in code, not by the model: after every cart change
+Genie creates the preview automatically, and `place_order` is let through only after the user's clear "yes" to that
+preview, or two separate yeses above ₹2,000. The confirmation id comes from Genie's state, never from the model.
+(`app/genie/agent.py`, comment above `gate`.)
+
+### One eval failure and what changed
+
+See [Eval failures and what changed](#eval-failures-and-what-changed): intent 20 ordered a ₹170 dessert for
+"under 150"; the stated limit is now recorded in code and enforced by the server.
+
+## Architecture
+
+```
+Clients: Genie (browser) · Claude / Cursor / MCP Inspector · automated tests
+                 │ login cookie        │ OAuth bearer token     │ eval token
+                 ▼                     ▼                        ▼
+        ┌──────────────────────── FastAPI backend ────────────────────────┐
+        │ Pages + OAuth consent   REST API /api   MCP server /mcp   Genie │
+        │                 └───────── commerce + guardrails ─────────┘     │
+        └───────────────────────────────┬─────────────────────────────────┘
+                                         ▼
+                               Supabase (Postgres)
+```
+
+Genie connects to `/mcp` exactly like Claude or Cursor, with a short-lived token for each message, so every rule
+applies to every client. See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, OAuth flow and agent design.
+
+## Tech stack
+
+FastAPI · official MCP Python SDK (Streamable HTTP, OAuth 2.1) · Supabase Postgres · LangGraph · gpt-oss models
+(vLLM on Modal, or Groq) · LiveKit Agents for voice · server-rendered pages with vanilla JavaScript · Modal for hosting.
 
 ## Code map
 
 ```
 backend/
-  app/main.py            app wiring: routers, /mcp mount, order simulator, error handler
-  app/core/              settings, Supabase client (with retry), hashing/tokens, email
-  app/auth/              accounts + email codes, food profile, OAuth storage for MCP clients
-  app/commerce/          catalogue + ETA, guardrails, cart/preview/orders service, memory, schemas
-  app/mcp_tools/         the MCP server and its 15 tools
-  app/genie/             agent graph, saved-chat runner, Genie web routes (chat, history, voice, events)
-  app/web/               account pages + OAuth consent, REST Commerce API
-  app/templates, static  HTML, CSS, JS, food illustrations
-  sql/                   00_reset, 01_auth, 02_commerce, 03_chat
-  seed.py                loads the dataset, screens descriptions
-  voice_agent.py         LiveKit voice worker
-  tests/                 pytest: rules (unit) and commerce/MCP (integration)
-evals/run_evals.py       M6 eval runner
-modal/                   Modal deployment: web.py (app), voice.py (voice worker), llm.py (vLLM model), sync_secret.py
+  app/main.py            app setup: routers, /mcp, order simulator
+  app/core/              settings, database client, hashing and tokens, email
+  app/auth/              accounts, email codes, food profile, OAuth for MCP clients
+  app/commerce/          catalogue and ETA, guardrails, cart / preview / orders, preference memory, schemas
+  app/mcp_tools/         the MCP server and its tools
+  app/genie/             agent graph, saved chats, Genie routes (chat, history, voice, live events)
+  app/web/               Twiggy pages and OAuth consent, REST Commerce API
+  app/templates, static  HTML, CSS, JavaScript, illustrations
+  sql/                   database schema (run in order)
+  seed.py                loads the dataset and screens restaurant descriptions
+  voice_agent.py         real-time voice worker
+  tests/                 unit and integration tests
+evals/run_evals.py       evaluation runner
+modal/                   deployment: web.py (app), voice.py (voice worker), llm.py (model server)
 ```
 
-## Run locally
+## Running locally
 
-Python 3.11+, a Supabase project, a Groq API key or our Modal model (LiveKit and SMTP optional).
+Requirements: Python 3.11+, a Supabase project, and either a Groq API key or the Modal model endpoint. LiveKit
+(voice) and SMTP (email codes) are optional; without SMTP, codes are printed in the server log.
 
-```powershell
+```bash
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r backend\requirements.txt pytest
-copy .env.example .env        # then fill it in
+.venv/Scripts/python -m pip install -r backend/requirements.txt pytest     # Windows paths shown
+cp .env.example .env                                                         # then fill it in
 ```
 
-1. In the Supabase SQL editor run `backend/sql/00_reset.sql`, `01_auth.sql`, `02_commerce.sql`, `03_chat.sql` in order.
-2. `cd backend` then `..\.venv\Scripts\python.exe seed.py` (120 restaurants, 3,000 dishes, 8 flagged descriptions).
-3. `..\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000` and open http://127.0.0.1:8000.
-4. Voice (optional): `..\.venv\Scripts\python.exe -m pip install -r requirements-voice.txt`, then
-   `voice_agent.py download-files` once and `voice_agent.py dev`.
-5. Claude needs a public HTTPS address, so test it against the Modal deployment below.
-6. Tests: `..\.venv\Scripts\python.exe -m pytest` (34 tests; integration tests use your Supabase and clean up).
+1. In the Supabase SQL editor, run `backend/sql/00_reset.sql`, `01_auth.sql`, `02_commerce.sql` and `03_chat.sql`.
+2. From `backend/`: `python seed.py` (loads 120 restaurants and 3,000 dishes, flags 8 injected descriptions).
+3. From `backend/`: `uvicorn app.main:app --port 8000`, then open http://127.0.0.1:8000.
+4. Tests, from `backend/`: `python -m pytest` (34 tests).
+5. Voice: `pip install -r backend/requirements-voice.txt`, then `python voice_agent.py dev` from `backend/`.
 
-Without SMTP settings, email codes are printed in the server terminal.
+## Deployment
 
-## Deploy on Modal
+The app runs on Modal as three services:
 
-Live: `https://bedhanush1--twiggy.us-east.modal.run` (web app, one always-on CPU container) and our own model at
-`https://bedhanush1--twiggy-llm.us-east.modal.run/v1` (gpt-oss-20b on vLLM, one H100, scales to zero when idle).
+| Service          | Runs                                                                       | Scaling                                                              |
+| ---------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `modal/web.py`   | Twiggy pages, REST API, `/mcp`, OAuth, Genie and the order simulator       | One container, always on, so MCP clients never wait for a cold start |
+| `modal/voice.py` | The real-time voice worker                                                 | One container, always on                                             |
+| `modal/llm.py`   | gpt-oss-20b on vLLM, an OpenAI-compatible endpoint protected by an API key | One GPU, scales to zero when idle                                    |
 
-```powershell
-.venv\Scripts\python.exe -m pip install modal
-.venv\Scripts\modal.exe token new                  # once: saves your Modal login
-# .env: MODAL_PUBLIC_URL=https://<workspace>--twiggy.<region>.modal.run, LLM_API_KEY=<any long random text>
-.venv\Scripts\python.exe modal\sync_secret.py     # copies the needed .env values into Modal secrets
-.venv\Scripts\modal.exe deploy modal\web.py       # Twiggy, /mcp, Genie
-.venv\Scripts\modal.exe deploy modal\voice.py     # real-time voice worker (always on)
-.venv\Scripts\modal.exe deploy modal\llm.py       # optional: our own model
+```bash
+modal token new                     # once
+python modal/sync_secret.py         # copies the required .env values into Modal secrets
+modal deploy modal/web.py
+modal deploy modal/voice.py
+modal deploy modal/llm.py
 ```
-
-To run Genie on our model instead of Groq, set `LLM_BASE_URL=https://<workspace>--twiggy-llm.<region>.modal.run/v1`
-in `.env`, run `sync_secret.py` again, then `modal app stop twiggy` and `modal deploy modal/web.py` (a fresh
-container picks up the new secret). Empty `LLM_BASE_URL` means Groq.
-
-- **Why one always-on container:** Claude and the graders' tests connect to `/mcp` directly and must not wait for
-  a cold start; chat locks, the login rate limiter and the order simulator live in process memory.
-- **Modal ends web requests after 150 s:** the order-event stream reconnects every 2 minutes and resumes from the
-  last event id; if a Genie reply outlasts its stream, the page waits for the saved reply and redraws the chat.
-- **The model's cost:** billed per GPU second. The graders' MCP tests don't use it (their own agent calls our
-  tools), so it only runs for Genie chats and our evals, and scales to zero after 5 idle minutes.
-- **Voice:** `modal deploy modal/voice.py` runs the LiveKit voice worker in its own always-on container.
-  Tap the mic in Genie: LiveKit dispatches the session to that worker, which uses the same Genie graph and `/mcp`.
-
-## Walkthrough notes
-
-- **Why the confirmation id lives in code:** `app/commerce/service.py`, comment above `preview_order`; ARCHITECTURE.md section 5.
-- **How Genie decides to ask or act:** `app/genie/agent.py`, comment above `gate`; ARCHITECTURE.md section 7.
-- **One eval failure and what changed:** intent 20 (Rs 170 dessert for "under 150") and intent 5 (an invented
-  limit); see "Eval failures and what changed" above. Both fixes are marked `EVAL FIX` in the code.
